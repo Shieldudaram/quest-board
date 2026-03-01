@@ -1,0 +1,11 @@
+.gradle/
+build/
+run/
+out/
+.idea/
+.vscode/
+*.iml
+.DS_Store
+.env
+.rr_assist/
+.rr_assist_global/

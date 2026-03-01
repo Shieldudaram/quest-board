@@ -1,0 +1,115 @@
+Group #QuestBoardPage {
+  Anchor: (Top: 0, Bottom: 0, Left: 0, Right: 0);
+  LayoutMode: Center;
+
+  Group #QuestBackdrop {
+    Anchor: (Top: 0, Bottom: 0, Left: 0, Right: 0);
+    Background: #000000(0.45);
+  }
+
+  Group #QuestWindow {
+    Anchor: (Width: 980, Height: 700);
+    LayoutMode: Top;
+    Padding: (Horizontal: 16, Vertical: 16);
+    Background: #10161f(0.97);
+
+    Group #QuestHeader {
+      Anchor: (Height: 40);
+      LayoutMode: Left;
+
+      Label #QuestTitle {
+        Anchor: (Width: 280, Height: 28);
+        Style: (FontSize: 24, Alignment: Start);
+        Text: "Quest Board";
+      }
+
+      Label #QuestViewLabel {
+        Anchor: (Left: 14, Width: 160, Height: 28);
+        Style: (FontSize: 16, Alignment: Center);
+        Text: "View: Active";
+      }
+
+      TextButton #QuestViewToggleButton {
+        Anchor: (Left: 10, Width: 140, Height: 28);
+        Text: "Show All";
+      }
+
+      Group #QuestHeaderSpacer {
+        Anchor: (Left: 10, Width: 252, Height: 28);
+      }
+
+      TextButton #QuestCloseButton {
+        Anchor: (Left: 10, Width: 100, Height: 28);
+        Text: "Close";
+      }
+    }
+
+    Group #QuestBody {
+      Anchor: (Top: 12, Width: 948, Height: 612);
+      LayoutMode: Left;
+
+      Group #QuestListPanel {
+        Anchor: (Width: 360, Height: 612);
+        LayoutMode: Top;
+        Background: #000000(0.25);
+        Padding: (Horizontal: 10, Vertical: 10);
+
+        Label #QuestListTitle {
+          Anchor: (Height: 24);
+          Style: (FontSize: 16, Alignment: Start);
+          Text: "Available Quests";
+        }
+
+        TextButton #QuestRow0 { Anchor: (Top: 8, Height: 32); Text: "Quest 0"; }
+        TextButton #QuestRow1 { Anchor: (Top: 6, Height: 32); Text: "Quest 1"; }
+        TextButton #QuestRow2 { Anchor: (Top: 6, Height: 32); Text: "Quest 2"; }
+        TextButton #QuestRow3 { Anchor: (Top: 6, Height: 32); Text: "Quest 3"; }
+        TextButton #QuestRow4 { Anchor: (Top: 6, Height: 32); Text: "Quest 4"; }
+        TextButton #QuestRow5 { Anchor: (Top: 6, Height: 32); Text: "Quest 5"; }
+        TextButton #QuestRow6 { Anchor: (Top: 6, Height: 32); Text: "Quest 6"; }
+        TextButton #QuestRow7 { Anchor: (Top: 6, Height: 32); Text: "Quest 7"; }
+        TextButton #QuestRow8 { Anchor: (Top: 6, Height: 32); Text: "Quest 8"; }
+        TextButton #QuestRow9 { Anchor: (Top: 6, Height: 32); Text: "Quest 9"; }
+        TextButton #QuestRow10 { Anchor: (Top: 6, Height: 32); Text: "Quest 10"; }
+        TextButton #QuestRow11 { Anchor: (Top: 6, Height: 32); Text: "Quest 11"; }
+      }
+
+      Group #QuestDetailPanel {
+        Anchor: (Left: 12, Width: 576, Height: 612);
+        LayoutMode: Top;
+        Background: #000000(0.18);
+        Padding: (Horizontal: 14, Vertical: 14);
+
+        Label #QuestDetailHeader {
+          Anchor: (Height: 24);
+          Style: (FontSize: 16, Alignment: Start);
+          Text: "Quest Details";
+        }
+
+        Label #QuestDetailTitle {
+          Anchor: (Top: 12, Height: 34);
+          Style: (FontSize: 24, Alignment: Start);
+          Text: "No Quest Selected";
+        }
+
+        Label #QuestDetailStatus {
+          Anchor: (Top: 4, Height: 22);
+          Style: (FontSize: 15, Alignment: Start);
+          Text: "Status: N/A";
+        }
+
+        Label #QuestDetailSummary {
+          Anchor: (Top: 14, Height: 474);
+          Style: (FontSize: 16, Alignment: Start);
+          Text: "Select a quest from the left panel.";
+        }
+      }
+    }
+
+    Label #QuestHint {
+      Anchor: (Top: 10, Height: 20);
+      Style: (FontSize: 14, Alignment: Center);
+      Text: "Press Esc or click Close to dismiss";
+    }
+  }
+}

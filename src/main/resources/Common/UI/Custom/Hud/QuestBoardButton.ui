@@ -1,0 +1,10 @@
+Group #QuestBoardAnchorRoot {
+  Anchor: (Top: 0, Right: 0);
+  LayoutMode: Top;
+  Padding: (Horizontal: 2, Vertical: 2);
+
+  TextButton #QuestBoardButton {
+    Anchor: (Width: 132, Height: 30);
+    Text: "Quests";
+  }
+}

@@ -1,0 +1,339 @@
+plugins {
+    id 'java'
+}
+
+import org.gradle.api.file.DuplicatesStrategy
+import org.gradle.internal.os.OperatingSystem
+import java.util.jar.JarFile
+
+group = project.findProperty('group')
+version = project.findProperty('version')
+
+def patchline = (project.findProperty('patchline') ?: 'release').toString()
+def entryPoint = 'com.shieldudaram.questboard.plugin.QuestBoardPlugin'
+def requiredQuestShellEntry = 'Common/UI/Custom/Pages/QuestBoard/QuestShell.ui'
+def requiredQuestButtonEntry = 'Common/UI/Custom/Hud/QuestBoardButton.ui'
+
+def resolveHytaleHomePath = {
+    def explicitHome = project.findProperty('hytale_home')
+    if (explicitHome == null || String.valueOf(explicitHome).trim().isEmpty()) {
+        explicitHome = project.findProperty('hytaleHome')
+    }
+    if (explicitHome != null && !String.valueOf(explicitHome).trim().isEmpty()) {
+        return String.valueOf(explicitHome).trim()
+    }
+
+    def userHome = System.getProperty('user.home')
+    def os = OperatingSystem.current()
+    if (os.isWindows()) {
+        return "${userHome}/AppData/Roaming/Hytale"
+    }
+    if (os.isMacOsX()) {
+        return "${userHome}/Library/Application Support/Hytale"
+    }
+    if (os.isLinux()) {
+        def flatpakHome = "${userHome}/.var/app/com.hypixel.HytaleLauncher/data/Hytale"
+        if (file(flatpakHome).exists()) {
+            return flatpakHome
+        }
+        return "${userHome}/.local/share/Hytale"
+    }
+    return null
+}
+
+def hytaleHomePath = resolveHytaleHomePath()
+def hytaleHomeDir = (hytaleHomePath == null) ? null : file(hytaleHomePath)
+def hytaleModsDir = (hytaleHomeDir == null) ? null : file("${hytaleHomePath}/UserData/Mods")
+def hytaleServerJar = (hytaleHomePath == null) ? null : file("${hytaleHomePath}/install/${patchline}/package/game/latest/Server/HytaleServer.jar")
+def canBuildHytaleJar = (hytaleServerJar != null && hytaleServerJar.exists())
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(project.findProperty('java_version').toString().toInteger())
+    withSourcesJar()
+}
+
+sourceSets {
+    hytale {
+        java.srcDir('src/hytale/java')
+        compileClasspath += sourceSets.main.output + configurations.hytaleCompileClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'com.google.code.gson:gson:2.11.0'
+
+    hytaleCompileOnly fileTree(dir: 'libs', include: ['*.jar'])
+    if (hytaleServerJar != null) {
+        hytaleCompileOnly files(hytaleServerJar)
+    }
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+}
+
+tasks.named('jar') {
+    archiveClassifier.set('core')
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+}
+
+tasks.register('ciCheck') {
+    group = 'verification'
+    description = 'Runs repository sanity checks that do not require a local Hytale install.'
+
+    doLast {
+        File manifestFile = file('src/main/resources/manifest.json')
+        if (!manifestFile.exists()) {
+            throw new GradleException("[QuestBoard] Missing manifest.json at ${manifestFile}")
+        }
+
+        def manifestJson = new groovy.json.JsonSlurper().parseText(manifestFile.getText('UTF-8'))
+        def manifestMain = String.valueOf(manifestJson?.Main ?: '').trim()
+        if (manifestMain.isEmpty()) {
+            throw new GradleException('[QuestBoard] manifest.json Main is missing or empty.')
+        }
+        if (manifestMain != '${entry_point}' && manifestMain != entryPoint) {
+            throw new GradleException(
+                    "[QuestBoard] manifest.json Main must be '\${entry_point}' or '${entryPoint}', got '${manifestMain}'."
+            )
+        }
+
+        def includesPack = manifestJson?.IncludesAssetPack
+        if (!(includesPack instanceof Boolean) || !includesPack.booleanValue()) {
+            throw new GradleException('[QuestBoard] manifest.json IncludesAssetPack must be true.')
+        }
+
+        [requiredQuestShellEntry, requiredQuestButtonEntry].each { requiredEntry ->
+            File assetFile = file("src/main/resources/${requiredEntry}")
+            if (!assetFile.exists()) {
+                throw new GradleException("[QuestBoard] Missing required UI asset: ${requiredEntry}")
+            }
+        }
+
+        File pluginSource = file("src/hytale/java/${entryPoint.replace('.', '/')}.java")
+        if (!pluginSource.exists()) {
+            throw new GradleException("[QuestBoard] Plugin entrypoint source is missing: ${pluginSource}")
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('ciCheck')
+}
+
+tasks.named('processResources') {
+    def manifestProps = [
+            version    : project.version.toString(),
+            entry_point: entryPoint
+    ]
+    filesMatching('manifest.json') {
+        expand(manifestProps)
+    }
+    inputs.properties(manifestProps)
+}
+
+def readManifestFromJar = { File jarFile ->
+    JarFile jar = new JarFile(jarFile)
+    try {
+        def entry = jar.getJarEntry('manifest.json')
+        if (entry == null) {
+            throw new GradleException("[QuestBoard] manifest.json missing in ${jarFile.name}")
+        }
+        def manifestText = jar.getInputStream(entry).getText('UTF-8')
+        return new groovy.json.JsonSlurper().parseText(manifestText)
+    } finally {
+        jar.close()
+    }
+}
+
+def readMainClassFromJar = { File jarFile ->
+    def parsed = readManifestFromJar(jarFile)
+    def mainClass = String.valueOf(parsed?.Main ?: '').trim()
+    if (mainClass.isEmpty()) {
+        throw new GradleException("[QuestBoard] Main class is missing in manifest.json for ${jarFile.name}")
+    }
+    return mainClass
+}
+
+def manifestIncludesAssetPack = { File jarFile ->
+    def parsed = readManifestFromJar(jarFile)
+    def value = parsed?.IncludesAssetPack
+    if (!(value instanceof Boolean)) {
+        throw new GradleException("[QuestBoard] IncludesAssetPack must be a boolean in manifest.json for ${jarFile.name}")
+    }
+    return value.booleanValue()
+}
+
+def jarContainsClass = { File jarFile, String fqcn ->
+    JarFile jar = new JarFile(jarFile)
+    try {
+        def classPath = fqcn.replace('.', '/') + '.class'
+        return jar.getJarEntry(classPath) != null
+    } finally {
+        jar.close()
+    }
+}
+
+def jarContainsEntry = { File jarFile, String entryPath ->
+    JarFile jar = new JarFile(jarFile)
+    try {
+        return jar.getJarEntry(entryPath) != null
+    } finally {
+        jar.close()
+    }
+}
+
+tasks.register('verifyHytaleServerJar') {
+    doLast {
+        if (hytaleServerJar == null || !hytaleServerJar.exists()) {
+            throw new GradleException(
+                    "[QuestBoard] Could not find HytaleServer.jar. " +
+                            "Set -Phytale_home=... (or -PhytaleHome=...) to your Hytale install directory."
+            )
+        }
+    }
+}
+
+tasks.named('compileHytaleJava') {
+    dependsOn tasks.named('verifyHytaleServerJar')
+}
+
+tasks.register('hytaleJar', Jar) {
+    group = 'build'
+    description = 'Builds the plugin-ready QuestBoard jar (core + Hytale adapter + runtime deps).'
+    archiveClassifier.set('hytale')
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    dependsOn tasks.named('classes')
+    dependsOn tasks.named('hytaleClasses')
+
+    from(sourceSets.main.output)
+    from(sourceSets.hytale.output)
+    from({
+        configurations.runtimeClasspath.collect { dependency ->
+            dependency.isDirectory() ? dependency : zipTree(dependency)
+        }
+    }) {
+        exclude 'META-INF/*.RSA', 'META-INF/*.SF', 'META-INF/*.DSA'
+    }
+}
+
+tasks.register('verifyHytaleJarMainClass') {
+    dependsOn tasks.named('hytaleJar')
+    doLast {
+        File hytaleJarFile = tasks.named('hytaleJar').get().archiveFile.get().asFile
+        if (!hytaleJarFile.exists()) {
+            throw new GradleException("[QuestBoard] Expected hytale jar at ${hytaleJarFile} but it does not exist.")
+        }
+        String mainClass = readMainClassFromJar(hytaleJarFile)
+        if (!jarContainsClass(hytaleJarFile, mainClass)) {
+            throw new GradleException("[QuestBoard] hytale jar is missing plugin main class ${mainClass}.")
+        }
+    }
+}
+
+tasks.register('verifyHytaleJarUiAssets') {
+    dependsOn tasks.named('hytaleJar')
+    doLast {
+        File hytaleJarFile = tasks.named('hytaleJar').get().archiveFile.get().asFile
+        if (!hytaleJarFile.exists()) {
+            throw new GradleException("[QuestBoard] Expected hytale jar at ${hytaleJarFile} but it does not exist.")
+        }
+        if (!manifestIncludesAssetPack(hytaleJarFile)) {
+            throw new GradleException("[QuestBoard] hytale jar manifest IncludesAssetPack must be true.")
+        }
+        if (!jarContainsEntry(hytaleJarFile, requiredQuestShellEntry)) {
+            throw new GradleException("[QuestBoard] hytale jar is missing required page asset ${requiredQuestShellEntry}.")
+        }
+        if (!jarContainsEntry(hytaleJarFile, requiredQuestButtonEntry)) {
+            throw new GradleException("[QuestBoard] hytale jar is missing required anchor HUD asset ${requiredQuestButtonEntry}.")
+        }
+    }
+}
+
+tasks.register('installToHytaleMods', Copy) {
+    if (canBuildHytaleJar) {
+        dependsOn tasks.named('verifyHytaleJarMainClass')
+        dependsOn tasks.named('verifyHytaleJarUiAssets')
+        from(tasks.named('hytaleJar').flatMap { it.archiveFile })
+    }
+    into(layout.buildDirectory.dir('tmp/installToHytaleMods-noop'))
+
+    onlyIf {
+        if (hytaleHomeDir == null) {
+            logger.lifecycle("[QuestBoard] installToHytaleMods skipped: could not resolve Hytale home. Set -Phytale_home=... or -PhytaleHome=...")
+            return false
+        }
+        if (!hytaleHomeDir.exists()) {
+            logger.lifecycle("[QuestBoard] installToHytaleMods skipped: Hytale home does not exist at ${hytaleHomeDir}")
+            return false
+        }
+        if (!canBuildHytaleJar) {
+            logger.lifecycle("[QuestBoard] installToHytaleMods skipped: HytaleServer.jar not found at ${hytaleServerJar}")
+            return false
+        }
+        return true
+    }
+
+    doFirst {
+        if (!hytaleModsDir.exists()) {
+            hytaleModsDir.mkdirs()
+        }
+        def legacyArtifacts = fileTree(hytaleModsDir) {
+            include "${project.name}-*.jar"
+        }.files.findAll { !it.name.endsWith('-hytale.jar') }
+        legacyArtifacts.each { legacy ->
+            if (legacy.delete()) {
+                logger.lifecycle("[QuestBoard] Removed legacy non-hytale artifact: ${legacy.name}")
+            }
+        }
+        into(hytaleModsDir)
+        logger.lifecycle("[QuestBoard] installToHytaleMods -> ${hytaleModsDir}")
+    }
+}
+
+tasks.register('verifyInstalledModJar') {
+    dependsOn tasks.named('installToHytaleMods')
+
+    onlyIf {
+        hytaleHomeDir != null && hytaleHomeDir.exists() && canBuildHytaleJar
+    }
+
+    doLast {
+        File installedJar = new File(hytaleModsDir, tasks.named('hytaleJar').get().archiveFile.get().asFile.name)
+        if (!installedJar.exists()) {
+            throw new GradleException("[QuestBoard] Installed hytale jar not found at ${installedJar}")
+        }
+
+        String mainClass = readMainClassFromJar(installedJar)
+        if (!jarContainsClass(installedJar, mainClass)) {
+            throw new GradleException("[QuestBoard] Installed mod jar missing plugin main class ${mainClass}")
+        }
+        if (!manifestIncludesAssetPack(installedJar)) {
+            throw new GradleException("[QuestBoard] Installed mod jar manifest IncludesAssetPack must be true.")
+        }
+        if (!jarContainsEntry(installedJar, requiredQuestShellEntry)) {
+            throw new GradleException("[QuestBoard] Installed mod jar missing required page asset ${requiredQuestShellEntry}.")
+        }
+        if (!jarContainsEntry(installedJar, requiredQuestButtonEntry)) {
+            throw new GradleException("[QuestBoard] Installed mod jar missing required anchor HUD asset ${requiredQuestButtonEntry}.")
+        }
+
+        def nonHytaleArtifacts = fileTree(hytaleModsDir) {
+            include "${project.name}-*.jar"
+        }.files.findAll { !it.name.endsWith('-hytale.jar') }
+        if (!nonHytaleArtifacts.isEmpty()) {
+            throw new GradleException("[QuestBoard] Found legacy non-hytale artifacts in mods dir: " + nonHytaleArtifacts*.name.join(', '))
+        }
+    }
+}
+
+tasks.named('build') {
+    finalizedBy 'verifyInstalledModJar'
+}

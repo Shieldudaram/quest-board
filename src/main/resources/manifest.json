@@ -1,0 +1,18 @@
+{
+  "Group": "Shieldudaram",
+  "Name": "QuestBoard",
+  "Version": "${version}",
+  "Description": "Quest shell UI with Tab-anchor button and /quest fallback entrypoint.",
+  "Authors": [
+    {
+      "Name": "Shieldudaram"
+    }
+  ],
+  "Website": "",
+  "ServerVersion": "*",
+  "Dependencies": {},
+  "OptionalDependencies": {},
+  "DisabledByDefault": false,
+  "Main": "${entry_point}",
+  "IncludesAssetPack": true
+}
